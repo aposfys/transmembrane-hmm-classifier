@@ -32,7 +32,7 @@
   },
   "full_length": {
     "roc_auc": 0.7646,
-    "average_precision": 0.6619,
+    "average_precision": 0.6634,
     "at_conventional_cutoff": {
       "threshold": 0.05,
       "true_positives": 71,
@@ -2067,7 +2067,7 @@
   },
   "tm_region": {
     "roc_auc": 0.8786,
-    "average_precision": 0.752,
+    "average_precision": 0.7533,
     "at_conventional_cutoff": {
       "threshold": 0.05,
       "true_positives": 107,
@@ -4338,7 +4338,7 @@
     "training_positives": 600,
     "training_negatives": 600,
     "roc_auc": 0.9801,
-    "average_precision": 0.9517,
+    "average_precision": 0.9538,
     "at_default_cutoff": {
       "threshold": 0.5,
       "true_positives": 341,
@@ -11702,7 +11702,7 @@
     "training_positives": 600,
     "training_negatives": 600,
     "roc_auc": 0.9817,
-    "average_precision": 0.9551,
+    "average_precision": 0.9572,
     "at_default_cutoff": {
       "threshold": 0.5,
       "true_positives": 333,

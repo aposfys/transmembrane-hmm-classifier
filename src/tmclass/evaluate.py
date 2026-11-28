@@ -153,12 +153,25 @@ def roc_auc(curve: Sequence[Metrics]) -> float:
 
 
 def average_precision(curve: Sequence[Metrics]) -> float:
-    """Area under the precision-recall curve."""
-    points = sorted({(metrics.sensitivity, metrics.precision) for metrics in curve})
+    """Area under the precision-recall curve, as a step sum.
+
+    Several thresholds can share a recall value while admitting different numbers of
+    false positives, so a tied recall comes with several precisions. The threshold that
+    earned the recall increment is the one with the fewest false positives, which at a
+    fixed recall is the one with the highest precision; the others describe giving ground
+    for nothing and belong to a zero-width step. Taking ``sorted(set(...))`` of
+    ``(recall, precision)`` pairs instead handed the whole width to the *lowest*
+    precision at each tied recall, which biases the area downwards.
+    """
+    best_at_recall: dict[float, float] = {}
+    for metrics in curve:
+        recall = metrics.sensitivity
+        best_at_recall[recall] = max(best_at_recall.get(recall, 0.0), metrics.precision)
+
     area = 0.0
     previous_recall = 0.0
-    for recall, precision in points:
-        area += (recall - previous_recall) * precision
+    for recall in sorted(best_at_recall):
+        area += (recall - previous_recall) * best_at_recall[recall]
         previous_recall = recall
     return round(area, 4)
 

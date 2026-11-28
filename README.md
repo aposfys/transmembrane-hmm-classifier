@@ -16,10 +16,10 @@ All four models are scored on the same 358 positives and 888 decoys, at each mod
 
 | Model | ROC AUC | 95% CI | Avg. precision | MCC | Sensitivity | Specificity | Precision |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| Profile HMM, full-length | 0.765 | [0.733, 0.796] | 0.662 | 0.524 | 0.433 | 0.973 | 0.866 |
-| Profile HMM, TM regions | 0.879 | [0.854, 0.903] | 0.752 | 0.593 | 0.654 | 0.913 | 0.752 |
-| ESM-2 + logistic regression | 0.980 | [0.970, 0.990] | 0.952 | 0.891 | 0.947 | 0.957 | 0.899 |
-| ESM-2 + MLP | 0.982 | [0.972, 0.992] | 0.955 | 0.875 | 0.891 | 0.973 | 0.930 |
+| Profile HMM, full-length | 0.765 | [0.733, 0.796] | 0.663 | 0.524 | 0.433 | 0.973 | 0.866 |
+| Profile HMM, TM regions | 0.879 | [0.854, 0.903] | 0.753 | 0.593 | 0.654 | 0.913 | 0.752 |
+| ESM-2 + logistic regression | 0.980 | [0.970, 0.990] | 0.954 | 0.891 | 0.947 | 0.957 | 0.899 |
+| ESM-2 + MLP | 0.982 | [0.972, 0.992] | 0.957 | 0.875 | 0.891 | 0.973 | 0.930 |
 
 AUC intervals are Hanley–McNeil and proportions are Wilson score intervals, computed from the saved counts by `python -m tmclass.intervals`. The thresholds behind MCC, sensitivity, specificity and precision are chosen on the test set, so those columns are optimistic for every model.
 

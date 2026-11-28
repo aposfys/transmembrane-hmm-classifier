@@ -628,6 +628,19 @@ def test_roc_auc_of_chance_is_near_one_half():
     assert evaluate.roc_auc(curve) == pytest.approx(0.5, abs=0.3)
 
 
+def test_average_precision_credits_the_threshold_that_earned_the_recall():
+    """Two thresholds can reach the same recall at different precisions.
+
+    Recall 0.5 is first reached at precision 1.0 and then held at 0.5 once a decoy
+    creeps under the threshold, and recall 1.0 the same way at 2/3 and then 0.5. Only
+    the first of each pair widened the curve, so the area is 0.5 x 1.0 + 0.5 x 2/3.
+    Sorting the points by ``(recall, precision)`` gave each step to the *lower*
+    precision of the pair and returned 0.5.
+    """
+    curve = evaluate.sweep([1.0, 2.0], [1.5, 3.0])
+    assert evaluate.average_precision(curve) == pytest.approx(0.8333)
+
+
 def test_sweep_covers_every_distinct_score():
     curve = evaluate.sweep([1e-10, 1e-5], [1e-8, 1.0])
     assert len(curve) == 5  # four distinct scores plus the empty-prediction point

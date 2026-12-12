@@ -11,7 +11,7 @@ install:
 	$(PYTHON) -m pip install -e ".[dev,embeddings]"
 
 ## Fetch all four sequence classes from UniProt and cluster them at 40% identity.
-## CD-HIT takes about 2 minutes on the type I set, and its output is cached
+## CD-HIT takes under a minute on the type I set, and its output is cached
 ## against a checksum of the input, so later runs skip it.
 data:
 	$(PYTHON) -c "from pathlib import Path; \

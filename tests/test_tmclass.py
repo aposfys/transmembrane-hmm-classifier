@@ -562,6 +562,56 @@ def test_clustering_is_redone_when_its_input_changes(tmp_path, monkeypatch):
     pipeline.cluster(source, output)
     assert len(calls) == 2
     assert pipeline.fasta_identifiers(output) == ["a", "b", "c"]
+    assert all(command[command.index("-T") + 1] == "0" for command in calls)
+
+
+def test_alignment_and_model_are_reused_when_the_input_is_rewritten(tmp_path, monkeypatch):
+    """Rewriting an identical FASTA must not trigger another alignment.
+
+    The pipeline writes train.fasta afresh on every run. A cache that compared
+    modification times therefore never hit, and each rerun repeated the
+    whole-protein alignment, which is half the HMM runtime.
+    """
+    searches: list[Path] = []
+    _fake_tools(monkeypatch, searches)
+    calls = []
+    run = pipeline._run
+    monkeypatch.setattr(
+        pipeline, "_run", lambda command: calls.append(command[0]) or run(command)
+    )
+
+    source = _fasta(tmp_path / "train.fasta", ["a", "b"])
+    alignment, model = tmp_path / "train.sto", tmp_path / "model.hmm"
+    pipeline.build_hmm(pipeline.align(source, alignment), model, name="m")
+
+    _fasta(source, ["a", "b"])  # same bytes, newer modification time
+    pipeline.build_hmm(pipeline.align(source, alignment), model, name="m")
+    assert calls == ["clustalo", "hmmbuild"], "an unchanged input should reuse both"
+
+    _fasta(source, ["a", "b", "c"])
+    pipeline.align(source, alignment)
+    assert calls == ["clustalo", "hmmbuild", "clustalo"]
+
+    pipeline.build_hmm(alignment, model, name="renamed")
+    assert calls[-1] == "hmmbuild", "a different model name must rebuild"
+
+
+def test_only_the_full_length_model_is_capped(tmp_path):
+    """The TM-region model is built from every training positive.
+
+    The cap exists because whole-protein alignment is slow. Applying it to the
+    TM-region model too left nine tenths of the training set unused.
+    """
+    from dataclasses import replace
+
+    from tmclass.cli import training_pool
+
+    dataset = replace(
+        _toy_dataset(tmp_path),
+        full_train_fasta=_fasta(tmp_path / "train_full.fasta", ["a", "b", "c"]),
+    )
+    assert training_pool("full_length", dataset) == dataset.train_fasta
+    assert training_pool("tm_region", dataset) == dataset.full_train_fasta
 
 
 # --- metrics -----------------------------------------------------------------
@@ -721,8 +771,8 @@ def test_globular_decoys_are_separated_perfectly(findings):
 def test_type_ii_is_the_hardest_decoy_class(findings):
     """Type II shares the single-helix architecture and differs only in orientation.
 
-    This is the point estimate for the TM-region HMM. Its interval does not
-    separate type II from GPCRs, see test_intervals.py.
+    This is the point estimate for the TM-region HMM. Whether its interval
+    separates type II from GPCRs is pinned in test_intervals.py.
     """
     by_class = findings["tm_region"]["false_positives_by_class"]
     rates = {name: entry["false_positive_rate"] for name, entry in by_class.items()}

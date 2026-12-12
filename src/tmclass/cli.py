@@ -25,6 +25,10 @@ class Dataset:
     discriminative, is scored on exactly these sequences. ``train_negatives``
     is a disjoint pool that only the discriminative heads use, since a profile
     HMM is trained on positives alone and never sees a negative.
+
+    ``train_fasta`` is the capped subset the whole-protein alignment can afford.
+    ``full_train_fasta`` is every training positive, which the TM-region model
+    and the discriminative heads draw on.
     """
 
     train_fasta: Path
@@ -85,11 +89,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=int,
         default=150,
         help=(
-            "Cap on training sequences. Both models are built from the same "
-            "capped set, so they differ only in representation and the "
-            "comparison stays controlled. Whole-protein alignment is quadratic "
-            "in sequence length, so raising this mostly costs full_length time "
-            "(150 sequences ~4 min, 400 ~30 min). 0 removes the cap. Default: 150."
+            "Cap on training sequences for the full_length model. Whole-protein "
+            "alignment is quadratic in sequence length, so raising this costs "
+            "time (150 sequences ~4 min, 400 ~30 min). The tm_region model "
+            "aligns 40-residue segments in seconds and is built from every "
+            "training positive, because capping it at 150 cost 0.04 ROC AUC. "
+            "0 removes the cap. Default: 150."
         ),
     )
     parser.add_argument(
@@ -254,6 +259,7 @@ def build_dataset(args) -> Dataset:
         positive_fasta,
         args.data_dir / f"type_i_nr{int(args.identity * 100)}.fasta",
         identity=args.identity,
+        threads=args.threads,
     )
     identifiers = pipeline.fasta_identifiers(clustered)
     print(f"After CD-HIT at {args.identity:.0%} identity: {len(identifiers)}")
@@ -270,15 +276,15 @@ def build_dataset(args) -> Dataset:
     if args.max_train and len(train_ids) > args.max_train:
         train_ids = sorted(random.Random(args.seed).sample(train_ids, args.max_train))
         print(
-            f"Capped training set at {args.max_train} sequences "
-            "(both models use this same set)"
+            f"Capped the full_length training set at {args.max_train} sequences "
+            f"(tm_region uses all {len(split.train)})"
         )
 
     train_fasta = pipeline.subset_fasta(
         clustered, set(train_ids), args.data_dir / "train.fasta"
     )
-    # The discriminative heads train on every available positive, not the capped
-    # subset the alignment-based models need.
+    # The TM-region model and the discriminative heads draw on every available
+    # positive, not the capped subset the whole-protein alignment needs.
     full_train_fasta = pipeline.subset_fasta(
         clustered, set(split.train), args.data_dir / "train_full.fasta"
     )
@@ -303,6 +309,7 @@ def build_dataset(args) -> Dataset:
             fasta,
             args.data_dir / f"{name}_nr{int(args.identity * 100)}.fasta",
             identity=args.identity,
+            threads=args.threads,
         )
         # Sample a fixed number per class so no single decoy class dominates,
         # but never take more than half a class: the remainder has to be able to
@@ -369,6 +376,15 @@ def build_dataset(args) -> Dataset:
             + ", ".join(dataset.held_out_decoy_classes)
         )
     return dataset
+
+
+def training_pool(model: str, dataset: Dataset) -> Path:
+    """The training positives a model is built from.
+
+    Only the whole-protein alignment needs the cap. Building the TM-region model
+    from the same 150 sequences left most of the training set unused.
+    """
+    return dataset.train_fasta if model == "full_length" else dataset.full_train_fasta
 
 
 def training_fasta_for(model: str, train_fasta: Path, args) -> Path:
@@ -462,8 +478,9 @@ def evaluate_model(model: str, hmm: Path, dataset: Dataset, args) -> dict:
 
 
 def cross_validate(model: str, dataset: Dataset, args) -> dict:
-    """Repeat build-and-score over k folds of the positive training set."""
-    identifiers = pipeline.fasta_identifiers(dataset.train_fasta)
+    """Repeat build-and-score over k folds of the model's training positives."""
+    pool = training_pool(model, dataset)
+    identifiers = pipeline.fasta_identifiers(pool)
     rng = random.Random(args.seed)
     shuffled = list(identifiers)
     rng.shuffle(shuffled)
@@ -475,9 +492,7 @@ def cross_validate(model: str, dataset: Dataset, args) -> dict:
         remainder = [i for i in shuffled if i not in held_out_set]
         fold_dir = args.results_dir / "cv" / model / f"fold{index}"
 
-        fold_train = pipeline.subset_fasta(
-            dataset.train_fasta, set(remainder), fold_dir / "train.fasta"
-        )
+        fold_train = pipeline.subset_fasta(pool, set(remainder), fold_dir / "train.fasta")
         if model == "tm_region":
             proteins = data.single_tm_only(
                 data.parse_tsv(
@@ -499,7 +514,7 @@ def cross_validate(model: str, dataset: Dataset, args) -> dict:
         )
 
         held_out_fasta = pipeline.subset_fasta(
-            dataset.train_fasta, set(held_out), fold_dir / "held_out.fasta"
+            pool, set(held_out), fold_dir / "held_out.fasta"
         )
         hits = pipeline.search_together(
             hmm,
@@ -590,12 +605,16 @@ def main(argv: list[str] | None = None) -> int:
 
     print("\n=== Models ===")
     for model in args.models:
-        training = training_fasta_for(model, dataset.train_fasta, args)
+        pool = training_pool(model, dataset)
+        training = training_fasta_for(model, pool, args)
         alignment = pipeline.align(
             training, args.results_dir / f"{model}.sto", threads=args.threads
         )
         hmm = pipeline.build_hmm(alignment, args.results_dir / f"{model}.hmm", name=model)
-        findings[model] = evaluate_model(model, hmm, dataset, args)
+        findings[model] = {
+            "training_sequences": len(pipeline.fasta_identifiers(pool)),
+            **evaluate_model(model, hmm, dataset, args),
+        }
 
         if args.folds and model in args.cv_models:
             print(f"  {args.folds}-fold cross-validation:")

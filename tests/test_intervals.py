@@ -95,13 +95,13 @@ def test_the_two_esm_heads_are_not_distinguishable(report):
     assert not pairs[("ESM-2 + logistic regression", "ESM-2 + MLP")]
 
 
-def test_type_ii_is_the_hard_class_only_for_the_esm_heads(report):
+def test_type_ii_is_the_hard_class_for_every_model_but_the_full_length_hmm(report):
     """The claim that type II decoys are the hard class is model-dependent.
 
-    Both ESM heads confuse type II proteins significantly more than GPCRs and
-    globular decoys. The TM-region HMM confuses type II more than globular
-    decoys but not separably more than GPCRs, and the full-length HMM
-    separates none of its three decoy rates. An earlier scoring put positives
+    Both ESM heads and the TM-region HMM confuse type II proteins significantly
+    more than GPCRs and globular decoys. Built from 150 sequences the TM-region
+    HMM did not separate type II from GPCRs, and built from every training
+    positive it does. The full-length HMM separates none of its three decoy rates. An earlier scoring put positives
     and decoys on different E-value scales and made the full-length HMM look
     as if it confused GPCRs significantly more than type II. On one scale that
     inversion is gone, and this pins it so it cannot quietly come back.
@@ -110,9 +110,7 @@ def test_type_ii_is_the_hard_class_only_for_the_esm_heads(report):
     full_length = by_model["Profile HMM, full-length"]
     assert not full_length["harder_than"]
     assert not full_length["confused_more_than_type_ii"]
-    assert by_model["Profile HMM, TM regions"]["harder_than"] == ["globular"]
-    assert by_model["Profile HMM, TM regions"]["not_separated_from"] == ["gpcr"]
-    for label in ("ESM-2 + logistic regression", "ESM-2 + MLP"):
+    for label in ("Profile HMM, TM regions", "ESM-2 + logistic regression", "ESM-2 + MLP"):
         assert "gpcr" in by_model[label]["harder_than"]
         assert not by_model[label]["confused_more_than_type_ii"]
 

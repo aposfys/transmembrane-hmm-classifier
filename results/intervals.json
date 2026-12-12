@@ -13,9 +13,9 @@
       "ci_upper": 0.796
     },
     "Profile HMM, TM regions": {
-      "estimate": 0.8786,
-      "ci_lower": 0.8544,
-      "ci_upper": 0.9028
+      "estimate": 0.922,
+      "ci_lower": 0.9022,
+      "ci_upper": 0.9418
     },
     "ESM-2 + logistic regression": {
       "estimate": 0.9801,
@@ -80,14 +80,14 @@
     },
     "Profile HMM, TM regions": {
       "type_ii": {
-        "estimate": 0.1732,
-        "ci_lower": 0.1375,
-        "ci_upper": 0.2158
+        "estimate": 0.1229,
+        "ci_lower": 0.0928,
+        "ci_upper": 0.161
       },
       "gpcr": {
-        "estimate": 0.0872,
-        "ci_lower": 0.0536,
-        "ci_upper": 0.1389
+        "estimate": 0.0407,
+        "ci_lower": 0.0199,
+        "ci_upper": 0.0816
       },
       "globular": {
         "estimate": 0.0,
@@ -148,16 +148,15 @@
     {
       "model": "Profile HMM, TM regions",
       "type_ii_rate": {
-        "estimate": 0.1732,
-        "ci_lower": 0.1375,
-        "ci_upper": 0.2158
+        "estimate": 0.1229,
+        "ci_lower": 0.0928,
+        "ci_upper": 0.161
       },
       "harder_than": [
-        "globular"
-      ],
-      "not_separated_from": [
+        "globular",
         "gpcr"
       ],
+      "not_separated_from": [],
       "confused_more_than_type_ii": []
     },
     {

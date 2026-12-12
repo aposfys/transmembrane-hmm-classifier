@@ -28,14 +28,35 @@ def _run(command: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(command, check=True, capture_output=True, text=True)
 
 
-def _is_fresh(output: Path, source: Path) -> bool:
-    """True when ``output`` exists, is non-empty and postdates ``source``."""
+def _input_key(source: Path, parameters: str = "") -> str:
+    """Checksum of an input file together with the parameters applied to it."""
+    key = hashlib.sha256(source.read_bytes())
+    key.update(parameters.encode())
+    return key.hexdigest()
+
+
+def _stamp(output: Path) -> Path:
+    return output.with_name(output.name + ".input.sha256")
+
+
+def _is_cached(output: Path, key: str) -> bool:
+    """True when ``output`` is non-empty and was built from the input ``key`` names.
+
+    Comparing modification times instead never reused anything across runs: the
+    pipeline rewrites its FASTA inputs on every run, so an identical input
+    always looked newer than the alignment built from it.
+    """
+    stamp = _stamp(output)
     return (
         output.exists()
         and output.stat().st_size > 0
-        and source.exists()
-        and output.stat().st_mtime >= source.stat().st_mtime
+        and stamp.exists()
+        and stamp.read_text(encoding="utf-8").strip() == key
     )
+
+
+def _mark_cached(output: Path, key: str) -> None:
+    _stamp(output).write_text(key + "\n", encoding="utf-8")
 
 
 # --- redundancy reduction ----------------------------------------------------
@@ -46,6 +67,7 @@ def cluster(
     output: Path,
     identity: float = IDENTITY_THRESHOLD,
     word_size: int | None = None,
+    threads: int = 0,
 ) -> Path:
     """Collapse near-duplicate sequences with CD-HIT, keeping one per cluster.
 
@@ -53,6 +75,10 @@ def cluster(
     to the output. Keying the cache on the output path alone let a clustering of
     a different input (a truncated smoke run, or type I before the single-TM
     filter) be reused silently by a later full run.
+
+    ``threads`` is passed to CD-HIT as ``-T``, where 0 means every core. The
+    thread count does not change which sequences are kept, so it is not part of
+    the cache key.
     """
     output.parent.mkdir(parents=True, exist_ok=True)
 
@@ -60,15 +86,8 @@ def cluster(
     if word_size is None:
         word_size = 2 if identity < 0.5 else 3 if identity < 0.6 else 5
 
-    key = hashlib.sha256(fasta.read_bytes())
-    key.update(f"identity={identity} word_size={word_size}".encode())
-    stamp = output.with_name(output.name + ".input.sha256")
-    if (
-        output.exists()
-        and output.stat().st_size > 0
-        and stamp.exists()
-        and stamp.read_text(encoding="utf-8").strip() == key.hexdigest()
-    ):
+    key = _input_key(fasta, f"identity={identity} word_size={word_size}")
+    if _is_cached(output, key):
         return output
     _run(
         [
@@ -83,9 +102,11 @@ def cluster(
             str(word_size),
             "-d",
             "0",  # keep full FASTA headers rather than truncating at 20 chars
+            "-T",
+            str(threads),
         ]
     )
-    stamp.write_text(key.hexdigest() + "\n", encoding="utf-8")
+    _mark_cached(output, key)
     return output
 
 
@@ -148,10 +169,11 @@ def align(fasta: Path, output: Path, threads: int = 1, cache: bool = True) -> Pa
     """Align sequences with Clustal Omega, in Stockholm format for hmmbuild.
 
     Whole-protein alignment is quadratic in sequence length and dominates the
-    runtime, so an existing alignment newer than its input is reused.
+    runtime, so an alignment of the same input is reused.
     """
     output.parent.mkdir(parents=True, exist_ok=True)
-    if cache and _is_fresh(output, fasta):
+    key = _input_key(fasta)
+    if cache and _is_cached(output, key):
         return output
 
     base = [
@@ -168,6 +190,7 @@ def align(fasta: Path, output: Path, threads: int = 1, cache: bool = True) -> Pa
     for command in ([*base, "--threads", str(threads)], base) if threads > 1 else (base,):
         try:
             _run(command)
+            _mark_cached(output, key)
             return output
         except subprocess.CalledProcessError as error:
             if "without OpenMP" not in (error.stderr or ""):
@@ -178,7 +201,8 @@ def align(fasta: Path, output: Path, threads: int = 1, cache: bool = True) -> Pa
 def build_hmm(alignment: Path, output: Path, name: str, cache: bool = True) -> Path:
     """Build a profile HMM from a multiple sequence alignment."""
     output.parent.mkdir(parents=True, exist_ok=True)
-    if cache and _is_fresh(output, alignment):
+    key = _input_key(alignment, f"name={name}")
+    if cache and _is_cached(output, key):
         return output
     _run(
         [
@@ -190,6 +214,7 @@ def build_hmm(alignment: Path, output: Path, name: str, cache: bool = True) -> P
             str(alignment),
         ]
     )
+    _mark_cached(output, key)
     return output
 
 

@@ -10,7 +10,9 @@
 5. **Classical path.** Extract TM segments ± 10 residues, align with Clustal Omega, build
    with `hmmbuild`, and score with `hmmsearch --max` (heuristic filters off, so weak hits
    still get an E-value and the ROC curve is not truncated). Positives and decoys go
-   through one search, so every E-value is scaled by the same database size.
+   through one search, so every E-value is scaled by the same database size. The TM-region
+   model is built from all 1,431 training positives. The full-length model is capped at
+   150, because whole-protein alignment is quadratic in sequence length.
 6. **Modern path.** Mean-pool ESM-2's final hidden layer over each sequence's residues,
    then fit a head. Sequences longer than 1,022 residues are split into overlapping windows
    and pooled across them, because truncating would discard the membrane segment of any
@@ -27,27 +29,32 @@ False-positive rates at each model's MCC-optimal threshold, with 95% Wilson inte
 | Decoy class | HMM (full-length) | HMM (TM regions) | ESM-2 + logreg | ESM-2 + MLP |
 | --- | ---: | ---: | ---: | ---: |
 | Globular (no TM segment) | 1.7% [0.8, 3.6] | 0/358 [0, 1.1] | 1.4% [0.6, 3.2] | 0.3% [0.05, 1.6] |
-| GPCR (polytopic) | 5.8% [3.2, 10.4] | 8.7% [5.4, 13.9] | 0/172 [0, 2.2] | 0/172 [0, 2.2] |
-| Single-pass **type II** | 2.2% [1.1, 4.3] | 17.3% [13.8, 21.6] | 9.2% [6.6, 12.7] | 6.4% [4.3, 9.5] |
+| GPCR (polytopic) | 5.8% [3.2, 10.4] | 4.1% [2.0, 8.2] | 0/172 [0, 2.2] | 0/172 [0, 2.2] |
+| Single-pass **type II** | 2.2% [1.1, 4.3] | 12.3% [9.3, 16.1] | 9.2% [6.6, 12.7] | 6.4% [4.3, 9.5] |
 
-Neither ESM head made a GPCR error in 172 decoys, while the TM-region HMM made 15. That
+Neither ESM head made a GPCR error in 172 decoys, while the TM-region HMM made 7. That
 fits the idea that telling one membrane helix from seven needs context a profile of the
 helix alone does not contain. 0/172 still allows a true rate of up to 2.2%. Type II is the
-hardest class for both ESM heads, and on it both heads make significantly fewer errors than
-the TM-region HMM. The full-length HMM has the lowest type II rate only because it calls
-far fewer sequences positive at all (sensitivity 0.433).
+hardest class for the TM-region HMM and for both ESM heads. The heads make fewer type II
+errors than the TM-region HMM (9.2% and 6.4% against 12.3%), but both of their intervals
+overlap the HMM's, so that difference is not established. The full-length HMM has the
+lowest type II rate only because it calls far fewer sequences positive at all (sensitivity
+0.433).
 
 ### The HMM threshold sweep
 
 | Profile HMM, TM regions | Sensitivity | Specificity | Precision | MCC |
 | --- | ---: | ---: | ---: | ---: |
-| Conventional, E ≤ 0.05 | 0.299 | 0.982 | 0.870 | 0.426 |
-| MCC-optimal, E ≤ 1.2 | **0.654** | 0.913 | 0.752 | **0.593** |
+| Conventional, E ≤ 0.05 | 0.232 | 0.998 | 0.976 | 0.412 |
+| MCC-optimal, E ≤ 3.1 | **0.709** | 0.943 | 0.833 | **0.686** |
 
 The 5-fold cross-validation of the TM-region model scores each fold at E ≤ 0.05 and gives
-mean sensitivity 0.140 ± 0.044 and MCC 0.206 ± 0.052. Each fold searches about 30 held-out
+mean sensitivity 0.131 ± 0.070 and MCC 0.300 ± 0.093. Each fold searches about 286 held-out
 positives together with the 888 decoys, so its E-values sit on a slightly smaller scale than
-the test set's, and the fold models are built from 120 rather than 150 sequences.
+the test set's, and the fold models are built from 1,145 rather than 1,431 sequences.
+Sensitivity at this cutoff runs from 0.045 to 0.227 across the five folds, so the share of
+positives missed depends on which sequences the model was built from. Every fold misses
+more than three quarters of them.
 
 ### Correction to the E-value scaling (September 2026)
 
@@ -70,6 +77,31 @@ results as follows. The ESM-2 results were unaffected and are carried over uncha
 The earlier claim that the full-length HMM confuses GPCRs significantly more than type II
 proteins came from the scaling alone and is withdrawn. The regenerated dataset is identical
 (built from the pinned snapshot of 2026-08-21), and so are the two profile HMMs.
+
+### Training-set size of the TM-region model (December 2026)
+
+Until December 2026 both HMMs were built from the same 150 training sequences. The cap is
+there because whole-protein alignment is quadratic in sequence length. The TM-region model
+never needed it, since 1,431 segments of about 40 residues align in seconds, and the ESM
+heads already trained on 600 positives. Building the TM-region model from every training
+positive changed its results as follows. The full-length HMM and the ESM-2 results are
+unchanged, and the September table above describes the 150-sequence model.
+
+| TM-region HMM | 150 sequences | 1,431 sequences |
+| --- | ---: | ---: |
+| ROC AUC | 0.879 [0.854, 0.903] | 0.922 [0.902, 0.942] |
+| Average precision | 0.753 | 0.843 |
+| MCC-optimal cutoff | E ≤ 1.2, MCC 0.593 | E ≤ 3.1, MCC 0.686 |
+| Missed at E ≤ 0.05 | 70.1% | 76.8% |
+| Type II false positives | 17.3% | 12.3% |
+| GPCR false positives | 8.7% | 4.1% |
+| CV mean MCC at E ≤ 0.05 | 0.206 | 0.300 |
+
+The two AUC intervals overlap by 0.001, so the conservative overlap rule used here does not
+separate the two versions. They are scored on the same sequences, which is the case where
+that rule is weakest. Two claims moved with the numbers. The TM-region HMM now separates
+type II from GPCR decoys. The claim that both ESM heads make significantly fewer type II
+errors than the TM-region HMM is withdrawn, because the intervals now overlap.
 
 ### Generalisation
 
@@ -94,7 +126,7 @@ directions.
 
 So the statement that E ≤ 0.05 is a homology-search convention rather than an operating
 point for a topology classifier restates published work. What is new here is the
-measurement. 70% of true single-pass type I proteins are missed at that threshold, on a
+measurement. 77% of true single-pass type I proteins are missed at that threshold, on a
 curated set with type II, GPCR and globular decoys, with the MCC-optimal cutoff located by
 sweep and the numbers under confidence intervals.
 
@@ -114,7 +146,7 @@ proteins with no membrane segment at all).
 Restricting the model to the membrane segment plus 10 residues of flank helps, because that
 *is* a real motif: ~20 hydrophobic residues bounded by charge asymmetry. But it still models
 a single conserved pattern, whereas an embedding encodes the whole sequence context. That
-gap is what the 0.879 → 0.982 AUC improvement measures.
+gap is what the 0.922 → 0.982 AUC improvement measures.
 
 ## A note on experimental design
 
@@ -178,7 +210,7 @@ src/tmclass/
   evaluate.py   Confusion matrix, metric suite, threshold sweep, ROC/PR areas
   plots.py      Curves, confusion matrices, model and error-class comparisons
   cli.py        Staged pipeline with cross-validation
-tests/          pytest suite (58 tests)
+tests/          pytest suite (61 tests)
 results/        Models, sweeps, figures, findings.json
 ```
 
@@ -237,10 +269,10 @@ refitting a model or recomputing an embedding:
 | Claim | Verdict |
 | --- | --- |
 | ESM-2 beats both profile HMMs | **Holds.** All four cross-model AUC intervals separate. |
-| The TM-region HMM beats the full-length HMM | **Holds.** [0.854, 0.903] against [0.733, 0.796]. |
+| The TM-region HMM beats the full-length HMM | **Holds.** [0.902, 0.942] against [0.733, 0.796]. |
 | ESM-2 + MLP is the best model | **Not established.** 0.982 [0.972, 0.992] against logreg's 0.980 [0.970, 0.990]. |
-| Type II decoys are the hard class | **Holds for the two ESM heads.** The TM-region HMM does not separate type II from GPCRs, and the full-length HMM does not separate type II from either class. |
-| Both ESM heads make fewer type II errors than the TM-region HMM | **Holds.** The two heads do not separate from each other. |
+| Type II decoys are the hard class | **Holds for the TM-region HMM and both ESM heads.** The full-length HMM does not separate type II from either class. |
+| Both ESM heads make fewer type II errors than the TM-region HMM | **Not established.** 9.2% [6.6, 12.7] and 6.4% [4.3, 9.5] against 12.3% [9.3, 16.1], and both intervals overlap the HMM's. It held when the TM-region model was built from 150 sequences. |
 
 ### The caveat that belongs with these intervals
 

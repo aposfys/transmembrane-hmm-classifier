@@ -20,12 +20,14 @@ python -m tmclass.cli --max-sequences-per-class 120 --max-train 40 \
   --folds 0 --heads logreg --esm-model 8M
 ```
 
-**Runtime.** CD-HIT on the 6,343-sequence type I set takes about 2 minutes on an M4 and is
-cached against a checksum of its input. A full `make analysis` takes roughly 3 hours on an
-M4, dominated by ESM-2 650M embedding of ~2,400 sequences. The HMM side alone, with
-`--reuse-benchmark`, took under 7 minutes from the snapshot. `--esm-model 35M` cuts that to about
-25 minutes with a modest accuracy cost. Embeddings are cached by model and sequence set, so
-re-running a head is instant.
+**Runtime.** CD-HIT on the 6,343-sequence type I set takes about 45 seconds on an M4 with
+the default `--threads 4`, against about 2 minutes on one thread. A full `make analysis`
+takes roughly 3 hours on an M4, dominated by ESM-2 650M embedding of ~2,400 sequences.
+`--esm-model 35M` cuts that to about 25 minutes with a modest accuracy cost. The HMM side
+alone, with `--reuse-benchmark`, took under 4 minutes from the snapshot, most of it the
+whole-protein alignment. Clustering, alignments and models are cached against a checksum
+of their input, so a repeat run on unchanged data took 8 seconds. Embeddings are cached by
+model and sequence set, so re-running a head is instant.
 
 **Optional dependencies.** The base install needs only Biopython and NumPy.
 `pip install -e ".[embeddings]"` adds torch, transformers and scikit-learn. The CLI imports

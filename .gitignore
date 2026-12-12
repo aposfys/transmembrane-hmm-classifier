@@ -17,3 +17,4 @@ data/embeddings/
 results/cv/
 results/*.tbl
 results/*.sto
+results/*.sha256
